@@ -29,6 +29,10 @@
   },
   "main": "dist/main.js",
   "types": "dist/@types/main.d.ts",
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
   "devDependencies": {
     "@jest/globals": "^29.7.0",
     "@types/node": "^17.0.40",
