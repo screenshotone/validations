@@ -567,6 +567,7 @@ describe("pdf margin validation", () => {
         "10px",
         "10",
         "0",
+        "-0px",
         "10PX",
         "10Px",
         "1.5in",
@@ -601,6 +602,17 @@ describe("pdf margin validation", () => {
         "1e400px",
         "abc",
     ];
+
+    test.each(sides)("%s is ignored for non-PDF output", (side) => {
+        const { error, value } = validationSchemes.take.validatePost({
+            url: "https://example.com",
+            format: "png",
+            [side]: "10pt",
+        });
+
+        expect(error).toBeUndefined();
+        expect(value[side]).toBe("10pt");
+    });
 
     test.each(sides.flatMap((side) => accepted.map((m) => [side, m])))(
         "%s accepts %j",

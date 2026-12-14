@@ -127,20 +127,9 @@ const validUserAgent = (value: string, helper: any) => {
 // way, so every value that worked keeps working ("10 px", "+5px", ".5in",
 // "1e2px"). Negative and infinite margins are rejected: Chrome refuses them.
 // Whether the margins fit the paper is checked when the PDF is printed.
-const pdfMarginNumber =
-    "\\s*(?:\\+?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?|0[xX][0-9a-fA-F]+|0[oO][0-7]+|0[bB][01]+)?\\s*";
-const pdfMarginPattern = new RegExp(
-    `^${pdfMarginNumber}(?:[pP][xX]|[iI][nN]|[cC][mM]|[mM][mM])?$`,
-);
-
 const validPdfMargin = (value: string, helper: any) => {
-    const withoutUnit = /(px|in|cm|mm)$/i.test(value)
-        ? value.slice(0, -2)
-        : value;
-    if (
-        !pdfMarginPattern.test(value) ||
-        !Number.isFinite(Number(withoutUnit))
-    ) {
+    const number = Number(value.replace(/(px|in|cm|mm)$/i, ""));
+    if (!Number.isFinite(number) || number < 0) {
         return helper.message(
             `"${helper.state.path.join(".")}" must be a non-negative number with an optional unit (px, in, cm or mm), like 20px`,
         );
@@ -148,6 +137,12 @@ const validPdfMargin = (value: string, helper: any) => {
 
     return value;
 };
+
+// Other formats ignore PDF margins. Keep their original string validation.
+const pdfMargin = Joi.string().when("format", {
+    is: "pdf",
+    then: Joi.string().custom(validPdfMargin),
+});
 
 const screenshotScheme = {
     // image options
@@ -270,11 +265,11 @@ const screenshotScheme = {
     vision_max_tokens: Joi.number().integer().optional(),
     openai_api_key: Joi.string().optional(),
 
-    pdf_margin: Joi.string().custom(validPdfMargin).optional(),
-    pdf_margin_top: Joi.string().custom(validPdfMargin).optional(),
-    pdf_margin_right: Joi.string().custom(validPdfMargin).optional(),
-    pdf_margin_bottom: Joi.string().custom(validPdfMargin).optional(),
-    pdf_margin_left: Joi.string().custom(validPdfMargin).optional(),
+    pdf_margin: pdfMargin,
+    pdf_margin_top: pdfMargin,
+    pdf_margin_right: pdfMargin,
+    pdf_margin_bottom: pdfMargin,
+    pdf_margin_left: pdfMargin,
 
     pdf_print_background: Joi.boolean().optional(),
     pdf_fit_one_page: Joi.boolean().optional(),
