@@ -103,6 +103,52 @@ const validProxyBypassHost = (value: string, helper: any) => {
     return value;
 };
 
+// A header value (RFC 9110, section 5.5): visible characters, spaces and tabs.
+// Non-ASCII text is allowed: Chrome sends it as UTF-8 bytes, which the RFC
+// admits as obs-text. Control characters are not: Chrome refuses NUL, CR and
+// LF ("Invalid characters found in userAgent", an internal error before), and
+// sends the others, which strict servers answer with 400.
+// eslint-disable-next-line no-control-regex
+const headerControlCharacters = /[\x00-\x08\x0A-\x1F\x7F]/;
+
+const validUserAgent = (value: string, helper: any) => {
+    if (headerControlCharacters.test(value)) {
+        return helper.message(
+            '"user_agent" must not contain control characters, like line breaks: a header value allows only visible characters, spaces and tabs (RFC 9110)',
+        );
+    }
+
+    return value;
+};
+
+// A PDF margin as the browser takes it: a number, optionally followed by
+// `px`, `in`, `cm` or `mm` in any case, without a unit meaning pixels. The
+// number is anything JavaScript's Number() reads, as Puppeteer parses it that
+// way, so every value that worked keeps working ("10 px", "+5px", ".5in",
+// "1e2px"). Negative and infinite margins are rejected: Chrome refuses them.
+// Whether the margins fit the paper is checked when the PDF is printed.
+const pdfMarginNumber =
+    "\\s*(?:\\+?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?|0[xX][0-9a-fA-F]+|0[oO][0-7]+|0[bB][01]+)?\\s*";
+const pdfMarginPattern = new RegExp(
+    `^${pdfMarginNumber}(?:[pP][xX]|[iI][nN]|[cC][mM]|[mM][mM])?$`,
+);
+
+const validPdfMargin = (value: string, helper: any) => {
+    const withoutUnit = /(px|in|cm|mm)$/i.test(value)
+        ? value.slice(0, -2)
+        : value;
+    if (
+        !pdfMarginPattern.test(value) ||
+        !Number.isFinite(Number(withoutUnit))
+    ) {
+        return helper.message(
+            `"${helper.state.path.join(".")}" must be a non-negative number with an optional unit (px, in, cm or mm), like 20px`,
+        );
+    }
+
+    return value;
+};
+
 const screenshotScheme = {
     // image options
     image_quality: Joi.when("format", {
@@ -224,11 +270,11 @@ const screenshotScheme = {
     vision_max_tokens: Joi.number().integer().optional(),
     openai_api_key: Joi.string().optional(),
 
-    pdf_margin: Joi.string().optional(),
-    pdf_margin_top: Joi.string().optional(),
-    pdf_margin_right: Joi.string().optional(),
-    pdf_margin_bottom: Joi.string().optional(),
-    pdf_margin_left: Joi.string().optional(),
+    pdf_margin: Joi.string().custom(validPdfMargin).optional(),
+    pdf_margin_top: Joi.string().custom(validPdfMargin).optional(),
+    pdf_margin_right: Joi.string().custom(validPdfMargin).optional(),
+    pdf_margin_bottom: Joi.string().custom(validPdfMargin).optional(),
+    pdf_margin_left: Joi.string().custom(validPdfMargin).optional(),
 
     pdf_print_background: Joi.boolean().optional(),
     pdf_fit_one_page: Joi.boolean().optional(),
@@ -389,7 +435,7 @@ const commonOptionsScheme = Joi.object({
     }),
 
     // request options
-    user_agent: Joi.string().optional(),
+    user_agent: Joi.string().custom(validUserAgent).optional(),
     authorization: Joi.string().optional(),
     headers: Joi.array().items(),
     cookies: Joi.array().items(),

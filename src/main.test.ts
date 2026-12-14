@@ -493,3 +493,133 @@ describe("Clip validations", () => {
         expect(error).toBeUndefined();
     });
 });
+
+describe("user_agent validation", () => {
+    const validate = (user_agent: string) =>
+        validationSchemes.take.validateGet({
+            url: "https://example.com",
+            user_agent,
+        });
+
+    test.each([
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "MyBot/1.0 (+https://example.com/bot)",
+        "Agent\twith a tab",
+        "  spaces around  ",
+        "Mozilla/5.0 é ü ß",
+        "Бот/1.0",
+        "Bot 😀",
+        "a",
+    ])("accepts %j", (userAgent) => {
+        const { error, value } = validate(userAgent);
+
+        expect(error).toBeUndefined();
+        expect(value.user_agent).toBe(userAgent);
+    });
+
+    test.each([
+        "Mozilla/5.0\n",
+        "Mozilla/5.0\r\nX-Injected: 1",
+        "Mozilla\u0000/5.0",
+        "Mozilla\u0001",
+        "Mozilla\u001f",
+        "Mozilla\u007f",
+    ])("rejects control characters in %j", (userAgent) => {
+        const { error } = validate(userAgent);
+
+        expect(error?.message).toContain(
+            '"user_agent" must not contain control characters',
+        );
+    });
+
+    test("rejects an empty user agent as before", () => {
+        expect(validate("").error).toBeDefined();
+    });
+
+    test("applies to animate too", () => {
+        const { error } = validationSchemes.animate.validateGet({
+            url: "https://example.com",
+            user_agent: "bad\nagent",
+        });
+
+        expect(error?.message).toContain("control characters");
+    });
+});
+
+describe("pdf margin validation", () => {
+    const sides = [
+        "pdf_margin",
+        "pdf_margin_top",
+        "pdf_margin_right",
+        "pdf_margin_bottom",
+        "pdf_margin_left",
+    ];
+    const validate = (option: string, margin: string) =>
+        validationSchemes.take.validateGet({
+            url: "https://example.com",
+            format: "pdf",
+            [option]: margin,
+        });
+
+    // every value Chrome printed with (checked against Puppeteer 24 and
+    // Chrome on 2026-12-14), so nothing that worked is rejected
+    const accepted = [
+        "10px",
+        "10",
+        "0",
+        "10PX",
+        "10Px",
+        "1.5in",
+        "2.54cm",
+        "25.4mm",
+        "0.5",
+        "1e2px",
+        "0x10",
+        "0b11",
+        "  10px",
+        " 10 ",
+        "10 px",
+        "+5px",
+        ".5in",
+        "5.in",
+        "px",
+    ];
+    // Puppeteer can't parse these ("Failed to parse parameter value") or
+    // Chrome refuses them (negative, infinite)
+    const rejected = [
+        "Opx",
+        "10pt",
+        "10em",
+        "10%",
+        "10px;",
+        "1,5cm",
+        "10ppx",
+        "10px ",
+        "-10px",
+        "-1in",
+        "Infinity",
+        "1e400px",
+        "abc",
+    ];
+
+    test.each(sides.flatMap((side) => accepted.map((m) => [side, m])))(
+        "%s accepts %j",
+        (side, margin) => {
+            const { error, value } = validate(side, margin);
+
+            expect(error).toBeUndefined();
+            expect(value[side]).toBe(margin);
+        },
+    );
+
+    test.each(sides.flatMap((side) => rejected.map((m) => [side, m])))(
+        "%s rejects %j",
+        (side, margin) => {
+            const { error } = validate(side, margin);
+
+            expect(error?.message).toBe(
+                `"${side}" must be a non-negative number with an optional unit (px, in, cm or mm), like 20px`,
+            );
+        },
+    );
+});
