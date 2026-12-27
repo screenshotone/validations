@@ -157,7 +157,7 @@ const screenshotScheme = {
             "avif",
             "heif",
         ),
-        then: Joi.number().integer().min(0).max(100).default(100),
+        then: Joi.number().integer().min(1).max(100).default(100),
         otherwise: Joi.forbidden(),
     }),
     image_width: Joi.number().integer().optional(),
